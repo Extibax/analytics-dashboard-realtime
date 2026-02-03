@@ -1,39 +1,48 @@
 "use client";
-import { useEffect, useRef, useState, useCallback } from "react";
-import { io, Socket } from "socket.io-client";
+import { useEffect, useState, useCallback, useRef } from "react";
 import type { AnalyticsEvent, DashboardSnapshot } from "@/types/analytics";
+import { generateSnapshot, generateEvent } from "@/lib/mock-generator";
 
-const SOCKET_URL = process.env.NEXT_PUBLIC_SOCKET_URL || "http://localhost:4000";
 const MAX_EVENTS = 50;
 
 export function useSocket() {
-  const socketRef = useRef<Socket | null>(null);
   const [snapshot, setSnapshot] = useState<DashboardSnapshot | null>(null);
   const [events, setEvents] = useState<AnalyticsEvent[]>([]);
   const [connected, setConnected] = useState(false);
+  const initialized = useRef(false);
 
   const addEvents = useCallback((newEvents: AnalyticsEvent[]) => {
     setEvents((prev) => [...newEvents, ...prev].slice(0, MAX_EVENTS));
   }, []);
 
   useEffect(() => {
-    const socket = io(SOCKET_URL, { transports: ["websocket"] });
-    socketRef.current = socket;
+    // Prevent double initialization in React StrictMode
+    if (initialized.current) return;
+    initialized.current = true;
 
-    socket.on("connect", () => setConnected(true));
-    socket.on("disconnect", () => setConnected(false));
+    // Simulate initial connection
+    const connectTimeout = setTimeout(() => {
+      const initialSnapshot = generateSnapshot();
+      setSnapshot(initialSnapshot);
+      setEvents(initialSnapshot.recentEvents);
+      setConnected(true);
+    }, 500);
 
-    socket.on("snapshot", (data: DashboardSnapshot) => {
-      setSnapshot(data);
-      setEvents(data.recentEvents);
-    });
-
-    socket.on("events", (batch: AnalyticsEvent[]) => {
+    // Simulate new events every 2 seconds
+    const eventsInterval = setInterval(() => {
+      const batch = Array.from({ length: 5 }, () => generateEvent());
       addEvents(batch);
-    });
+    }, 2000);
+
+    // Simulate snapshot refresh every 30 seconds
+    const snapshotInterval = setInterval(() => {
+      setSnapshot(generateSnapshot());
+    }, 30000);
 
     return () => {
-      socket.disconnect();
+      clearTimeout(connectTimeout);
+      clearInterval(eventsInterval);
+      clearInterval(snapshotInterval);
     };
   }, [addEvents]);
 
